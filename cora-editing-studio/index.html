@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Cora editing studio</title>
+<meta name="claude:search" content="A private writing and editing chat with one-tap modes for polishing, proofreading, tightening, tone changes and captions. It saves past chats and tracks daily and weekly usage. Brown and white design, built for phone use. Similar to an AI writing assistant or editor chat.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: one-column chat, white page, espresso header band; history drawer from the left, usage sheet from the bottom. */
+:root{
+  --espresso:#3a2a21;
+  --mocha:#6b4a36;
+  --latte:#c9ab8e;
+  --foam:#f4ece3;
+  --white:#ffffff;
+  --ink:#2b2018;
+  --muted:#8a7565;
+  --line:#e8ddd1;
+  --display:"Cormorant Garamond","Iowan Old Style",Georgia,serif;
+  --body:"DM Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--white);color:var(--ink);font-family:var(--body);font-size:16px;line-height:1.5;-webkit-text-size-adjust:100%;overflow:hidden}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;padding:0}
+button:focus-visible,textarea:focus-visible{outline:2px solid var(--mocha);outline-offset:2px}
+.app{height:100%;display:flex;flex-direction:column;max-width:860px;margin:0 auto;position:relative}
+
+/* header */
+header{background:var(--espresso);color:var(--foam);padding:calc(10px + env(safe-area-inset-top)) 16px 10px;display:flex;align-items:center;gap:10px;flex:none}
+.mark{width:36px;height:36px;border-radius:50%;border:1px solid var(--latte);display:grid;place-items:center;font-family:var(--display);font-size:22px;font-weight:600;color:var(--latte);flex:none}
+.brand{flex:1;min-width:0;line-height:1.1}
+.brand b{display:block;font-family:var(--display);font-size:21px;font-weight:600;letter-spacing:.02em}
+.brand span{font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--latte)}
+.hbtn{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;color:var(--foam)}
+.hbtn:hover{background:rgba(255,255,255,.1)}
+.hbtn svg{width:21px;height:21px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+
+/* messages */
+main{flex:1;overflow-y:auto;padding:20px 16px 8px;-webkit-overflow-scrolling:touch;min-height:0}
+.empty{max-width:520px;margin:6vh auto 0;text-align:left}
+.empty h1{font-family:var(--display);font-weight:600;font-size:34px;line-height:1.1;margin:0 0 8px;color:var(--espresso);text-wrap:balance}
+.empty p{margin:0 0 18px;color:var(--muted)}
+.tips{display:grid;gap:8px}
+.tip{text-align:left;border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--white)}
+.tip:hover{background:var(--foam)}
+.tip b{display:block;font-weight:600;color:var(--espresso);font-size:15px}
+.tip span{font-size:13.5px;color:var(--muted)}
+.msg{margin:0 0 16px;display:flex;flex-direction:column;max-width:100%}
+.msg.user{align-items:flex-end}
+.bubble{max-width:88%;white-space:pre-wrap;overflow-wrap:anywhere;border-radius:18px;padding:11px 15px}
+.msg.user .bubble{background:var(--mocha);color:var(--white);border-bottom-right-radius:5px}
+.tag{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin:0 6px 4px}
+.edit{background:var(--foam);border:1px solid var(--line);border-radius:18px;border-top-left-radius:5px;padding:14px 16px 10px;max-width:96%}
+.edit .text{white-space:pre-wrap;overflow-wrap:anywhere}
+.notes{margin-top:10px;padding-top:10px;border-top:1px dashed var(--latte);font-size:14px;color:var(--mocha);white-space:pre-wrap;overflow-wrap:anywhere}
+.acts{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap}
+.act{font-size:13px;font-weight:600;color:var(--espresso);border:1px solid var(--latte);border-radius:999px;padding:6px 13px;background:var(--white)}
+.act:hover{background:var(--espresso);color:var(--white);border-color:var(--espresso)}
+.act.done{background:var(--espresso);color:var(--white);border-color:var(--espresso)}
+.err{color:#8a2f1d;font-size:14px;margin:0 6px}
+.dots{display:inline-flex;gap:4px;padding:4px 0}
+.dots i{width:6px;height:6px;border-radius:50%;background:var(--latte);animation:b 1.1s infinite ease-in-out}
+.dots i:nth-child(2){animation-delay:.15s}.dots i:nth-child(3){animation-delay:.3s}
+@keyframes b{0%,80%,100%{opacity:.3}40%{opacity:1}}
+@media (prefers-reduced-motion:reduce){.dots i{animation:none}}
+
+/* composer */
+footer{flex:none;padding:8px 16px calc(12px + env(safe-area-inset-bottom));background:var(--white);border-top:1px solid var(--line)}
+.modes{display:flex;gap:6px;overflow-x:auto;padding-bottom:8px;scrollbar-width:none}
+.modes::-webkit-scrollbar{display:none}
+.chip{flex:none;font-size:14px;font-weight:500;border:1px solid var(--line);border-radius:999px;padding:6px 14px;background:var(--white);color:var(--mocha);white-space:nowrap}
+.chip[aria-pressed="true"]{background:var(--espresso);border-color:var(--espresso);color:var(--white)}
+.box{display:flex;gap:8px;align-items:flex-end;border:1.5px solid var(--latte);border-radius:22px;padding:6px 6px 6px 16px;background:var(--white)}
+.box:focus-within{border-color:var(--mocha)}
+textarea{flex:1;border:0;outline:0;resize:none;font:inherit;font-size:16px;line-height:1.45;max-height:34vh;min-height:28px;padding:6px 0;background:transparent;color:var(--ink)}
+textarea::placeholder{color:var(--muted)}
+.send{width:40px;height:40px;border-radius:50%;background:var(--espresso);color:var(--white);display:grid;place-items:center;flex:none}
+.send:disabled{background:var(--line);color:var(--muted);cursor:default}
+.send svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.opts{display:flex;justify-content:space-between;align-items:center;margin-top:6px;font-size:12.5px;color:var(--muted)}
+.opts label{display:flex;align-items:center;gap:6px;cursor:pointer}
+.opts input{accent-color:var(--mocha);width:16px;height:16px}
+
+/* drawer + sheet */
+.scrim{position:absolute;inset:0;background:rgba(43,32,24,.45);z-index:20;opacity:0;pointer-events:none;transition:opacity .2s}
+.scrim.on{opacity:1;pointer-events:auto}
+.drawer{position:absolute;top:0;bottom:0;left:0;width:min(86%,340px);background:var(--white);z-index:30;transform:translateX(-102%);transition:transform .22s;display:flex;flex-direction:column;box-shadow:6px 0 30px rgba(43,32,24,.18)}
+.drawer.on{transform:none}
+.sheet{position:absolute;left:0;right:0;bottom:0;max-height:88%;background:var(--white);z-index:30;transform:translateY(104%);transition:transform .22s;border-radius:22px 22px 0 0;display:flex;flex-direction:column;box-shadow:0 -8px 30px rgba(43,32,24,.18)}
+.sheet.on{transform:none}
+@media (prefers-reduced-motion:reduce){.drawer,.sheet,.scrim{transition:none}}
+.ph{display:flex;align-items:center;justify-content:space-between;padding:calc(16px + env(safe-area-inset-top)) 18px 10px}
+.sheet .ph{padding-top:18px}
+.ph h2{font-family:var(--display);font-size:26px;font-weight:600;margin:0;color:var(--espresso)}
+.x{width:36px;height:36px;border-radius:50%;font-size:22px;color:var(--mocha);display:grid;place-items:center}
+.x:hover{background:var(--foam)}
+.newbtn{margin:0 18px 10px;background:var(--espresso);color:var(--white);border-radius:12px;padding:11px;font-weight:600}
+.list{flex:1;overflow-y:auto;padding:0 10px calc(14px + env(safe-area-inset-bottom))}
+.row{display:flex;align-items:center;gap:4px;border-radius:10px}
+.row.cur{background:var(--foam)}
+.row .open{flex:1;min-width:0;text-align:left;padding:10px 10px}
+.row .open b{display:block;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .open span{font-size:12px;color:var(--muted)}
+.del{font-size:12px;color:var(--muted);padding:8px 10px}
+.del:hover{color:#8a2f1d}
+.none{color:var(--muted);padding:14px 10px;font-size:14px}
+.stats{padding:0 18px calc(20px + env(safe-area-inset-bottom));overflow-y:auto}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:18px}
+.tile{background:var(--foam);border-radius:14px;padding:12px 12px 10px}
+.tile b{display:block;font-family:var(--display);font-size:30px;line-height:1;color:var(--espresso);font-variant-numeric:tabular-nums}
+.tile span{font-size:12px;color:var(--muted)}
+.tile em{display:block;font-style:normal;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--mocha);margin-bottom:6px}
+.stats h3{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-weight:600;margin:0 0 8px}
+.bars{display:flex;align-items:flex-end;gap:5px;height:96px;border-bottom:1px solid var(--line);margin-bottom:6px}
+.bar{flex:1;background:var(--latte);border-radius:4px 4px 0 0;min-height:2px;position:relative}
+.bar.today{background:var(--espresso)}
+.bl{display:flex;gap:5px;font-size:10.5px;color:var(--muted);text-align:center}
+.bl span{flex:1}
+.fine{font-size:12.5px;color:var(--muted);margin:14px 0 0}
+.status{font-size:12px;color:var(--muted)}
+@media (min-width:700px){.tips{grid-template-columns:1fr 1fr}.bubble{max-width:75%}}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <header>
+    <button class="hbtn" id="b-hist" aria-label="Open chat history"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/></svg></button>
+    <div class="brand"><b>Cora Makenzie</b><span>Editing studio</span></div>
+    <button class="hbtn" id="b-use" aria-label="Open usage"><svg viewBox="0 0 24 24"><path d="M5 20V11M12 20V4M19 20v-6"/></svg></button>
+    <button class="hbtn" id="b-new" aria-label="Start a new chat"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+  </header>
+  <main id="main" aria-live="polite"></main>
+  <footer>
+    <div class="modes" id="modes" role="group" aria-label="Edit style"></div>
+    <div class="box">
+      <textarea id="input" rows="1" placeholder="Paste or type what you want edited" aria-label="Your text"></textarea>
+      <button class="send" id="send" aria-label="Send" disabled><svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
+    </div>
+    <div class="opts">
+      <label for="notes-on"><input type="checkbox" id="notes-on" checked> Show what changed</label>
+      <span class="status" id="status"></span>
+    </div>
+  </footer>
+
+  <div class="scrim" id="scrim"></div>
+  <aside class="drawer" id="drawer" aria-label="Chat history" aria-hidden="true">
+    <div class="ph"><h2>Your chats</h2><button class="x" id="x-hist" aria-label="Close">&times;</button></div>
+    <button class="newbtn" id="b-new2">New chat</button>
+    <div class="list" id="list"></div>
+  </aside>
+  <section class="sheet" id="sheet" aria-label="Usage" aria-hidden="true">
+    <div class="ph"><h2>Your usage</h2><button class="x" id="x-use" aria-label="Close">&times;</button></div>
+    <div class="stats" id="stats"></div>
+  </section>
+</div>
+
+<script>
+(function(){
+"use strict";
+
+var BASE = "You are the private writing editor for Cora Makenzie. Keep her voice and meaning. Never invent facts, names, prices or claims that are not in her text. Match her spelling and punctuation style. Start your reply with the edited text only: no greeting, no preface, no quotation marks around it.";
+var MODES = [
+  {id:"polish",   label:"Polish",       tip:"Smooth the flow and word choice",    ins:"Task: Polish. Improve flow, clarity and word choice and fix any errors. Keep her voice and the length roughly the same."},
+  {id:"proof",    label:"Proofread",    tip:"Fix spelling, grammar, punctuation", ins:"Task: Proofread only. Fix spelling, grammar and punctuation. Change nothing else."},
+  {id:"tighten",  label:"Tighten",      tip:"Cut it down, keep the point",        ins:"Task: Tighten. Cut roughly a third of the words without losing any meaning."},
+  {id:"warm",     label:"Warmer",       tip:"Friendlier and more human",          ins:"Task: Rewrite warmer and more personal, like a kind note to one person."},
+  {id:"pro",      label:"Professional", tip:"Clean and confident",                ins:"Task: Rewrite in a polished, confident, professional tone."},
+  {id:"caption",  label:"Caption",      tip:"Three social caption options",       ins:"Task: Turn this into a social media caption. Give 3 options labeled Option 1, Option 2, Option 3. Each opens with a strong first line."},
+  {id:"chat",     label:"Ask anything", tip:"Free chat about your writing",       ins:"Task: Answer as a warm, practical writing coach. Be concise."}
+];
+var SPLIT = "===NOTES===";
+var NOTES_INS = " After the edited text, add a line containing exactly " + SPLIT + " and then 2 to 4 short bullet points on what you changed and why.";
+var LS = "cora-editing-v1";
+
+var $ = function(id){return document.getElementById(id)};
+var state = {chats:[], activeId:null, mode:"polish", notes:true, usage:{days:{}, total:{msgs:0,wIn:0,wOut:0}}};
+var db = null, uid = null, busy = false, ctl = null, dirty = {}, usageDirty = false, saveTimer = null;
+
+/* ---------- storage ---------- */
+function lsLoad(){ try{ var s = JSON.parse(localStorage.getItem(LS)||"null"); if(s){ if(s.chats) state.chats = s.chats; if(s.usage) state.usage = s.usage; if(s.mode) state.mode = s.mode; if(typeof s.notes==="boolean") state.notes = s.notes; } }catch(e){} }
+function lsSave(){ try{ localStorage.setItem(LS, JSON.stringify({chats:state.chats, usage:state.usage, mode:state.mode, notes:state.notes})); }catch(e){} }
+function queueSave(chatId, withUsage){
+  if(chatId) dirty[chatId] = 1;
+  if(withUsage) usageDirty = true;
+  lsSave();
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(flush, 600);
+}
+async function flush(){
+  if(!db) return;
+  try{
+    var col = db.collection("data/users/" + uid);
+    var ids = Object.keys(dirty); dirty = {};
+    for(var i=0;i<ids.length;i++){
+      var c = state.chats.find(function(x){return x.id===ids[i]});
+      if(c) await col.doc(c.id).set(c); else await col.doc(ids[i]).delete();
+    }
+    if(usageDirty){ usageDirty = false; await col.doc("usage").set(state.usage); }
+    setStatus("Saved");
+  }catch(e){ setStatus("Saved on this device"); }
+}
+async function initDb(){
+  try{
+    var user = await claude.use("user"); db = await claude.use("db");
+    if(!db || !user) return;
+    uid = await user.id();
+    var snap = await db.collection("data/users/" + uid).get();
+    var loaded = [], usage = null;
+    snap.docs.forEach(function(d){ var v = d.data(); if(d.id==="usage") usage = v; else if(v && v.id) loaded.push(JSON.parse(JSON.stringify(v))); });
+    var byId = {}; state.chats.forEach(function(c){byId[c.id]=c});
+    loaded.forEach(function(c){ if(!byId[c.id] || (byId[c.id].updated||0) < (c.updated||0)) byId[c.id]=c; });
+    state.chats = Object.keys(byId).map(function(k){return byId[k]}).sort(function(a,b){return b.updated-a.updated});
+    if(usage && usage.total && usage.total.msgs >= state.usage.total.msgs) state.usage = JSON.parse(JSON.stringify(usage));
+    lsSave(); renderAll();
+    state.chats.forEach(function(c){ dirty[c.id]=1; }); usageDirty = true; flush();
+  }catch(e){ db = null; }
+}
+
+/* ---------- helpers ---------- */
+function words(t){ var m = (t||"").trim().match(/\S+/g); return m ? m.length : 0; }
+function dayKey(d){ d = d||new Date(); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
+function ago(ts){ var s=(Date.now()-ts)/1000; if(s<60) return "Just now"; if(s<3600) return Math.floor(s/60)+" min ago"; if(s<86400) return Math.floor(s/3600)+" hr ago"; return new Date(ts).toLocaleDateString(undefined,{month:"short",day:"numeric"}); }
+function setStatus(t){ $("status").textContent = t; if(t) setTimeout(function(){ if($("status").textContent===t) $("status").textContent=""; }, 2200); }
+function active(){ return state.chats.find(function(c){return c.id===state.activeId}); }
+function el(tag, cls, text){ var e=document.createElement(tag); if(cls) e.className=cls; if(text!=null) e.textContent=text; return e; }
+function modeOf(id){ return MODES.find(function(m){return m.id===id}) || MODES[0]; }
+function split(text){ var i = text.indexOf(SPLIT); if(i<0) return {edit:text.trim(), notes:""}; return {edit:text.slice(0,i).trim(), notes:text.slice(i+SPLIT.length).trim()}; }
+
+/* ---------- render ---------- */
+function renderModes(){
+  var box = $("modes"); box.textContent = "";
+  MODES.forEach(function(m){
+    var b = el("button","chip",m.label); b.type="button"; b.setAttribute("aria-pressed", String(m.id===state.mode)); b.title = m.tip;
+    b.addEventListener("click", function(){ state.mode = m.id; lsSave(); renderModes(); $("input").focus(); });
+    box.appendChild(b);
+  });
+}
+function renderChat(){
+  var main = $("main"); main.textContent = "";
+  var c = active();
+  if(!c || !c.messages.length){
+    var e = el("div","empty");
+    e.appendChild(el("h1",null,"What are we editing today, Cora?"));
+    e.appendChild(el("p",null,"Pick a style below, paste your text, and send. Your chats and usage are saved."));
+    var tips = el("div","tips");
+    MODES.slice(0,4).forEach(function(m){
+      var t = el("button","tip"); t.type="button";
+      t.appendChild(el("b",null,m.label)); t.appendChild(el("span",null,m.tip));
+      t.addEventListener("click", function(){ state.mode=m.id; renderModes(); $("input").focus(); });
+      tips.appendChild(t);
+    });
+    e.appendChild(tips); main.appendChild(e); return;
+  }
+  c.messages.forEach(function(m, i){ main.appendChild(msgNode(m, i===c.messages.length-1)); });
+  main.scrollTop = main.scrollHeight;
+}
+function msgNode(m){
+  var w = el("div","msg "+m.role);
+  if(m.role==="user"){
+    w.appendChild(el("div","tag", modeOf(m.mode).label));
+    w.appendChild(el("div","bubble",m.content));
+    return w;
+  }
+  var p = split(m.content);
+  if(m.error){ w.appendChild(el("p","err",m.error)); return w; }
+  var card = el("div","edit");
+  card.appendChild(el("div","text",p.edit));
+  if(p.notes) card.appendChild(el("div","notes",p.notes));
+  var acts = el("div","acts");
+  var cp = el("button","act","Copy"); cp.type="button";
+  cp.addEventListener("click", function(){ copy(p.edit, cp); });
+  acts.appendChild(cp);
+  var again = el("button","act","Try another version"); again.type="button";
+  again.addEventListener("click", function(){ retry(); });
+  acts.appendChild(again);
+  card.appendChild(acts);
+  w.appendChild(card);
+  return w;
+}
+function renderList(){
+  var l = $("list"); l.textContent = "";
+  if(!state.chats.length){ l.appendChild(el("div","none","No chats yet. Your edits will be saved here.")); return; }
+  state.chats.slice().sort(function(a,b){return b.updated-a.updated}).forEach(function(c){
+    var r = el("div","row"+(c.id===state.activeId?" cur":""));
+    var o = el("button","open"); o.type="button";
+    o.appendChild(el("b",null,c.title||"Untitled")); o.appendChild(el("span",null,ago(c.updated)+" · "+c.messages.filter(function(m){return m.role==="user"}).length+" edits"));
+    o.addEventListener("click", function(){ state.activeId=c.id; closeAll(); renderAll(); });
+    var d = el("button","del","Delete"); d.type="button"; d.setAttribute("aria-label","Delete chat "+(c.title||""));
+    d.addEventListener("click", function(){
+      if(d.dataset.sure!=="1"){ d.dataset.sure="1"; d.textContent="Tap again"; setTimeout(function(){ d.dataset.sure=""; d.textContent="Delete"; },2500); return; }
+      state.chats = state.chats.filter(function(x){return x.id!==c.id}); if(state.activeId===c.id) state.activeId=null;
+      dirty[c.id]=1; queueSave(null,false); renderAll();
+    });
+    r.appendChild(o); r.appendChild(d); l.appendChild(r);
+  });
+}
+function sumDays(n){
+  var out = {msgs:0,wIn:0,wOut:0}, d = new Date();
+  for(var i=0;i<n;i++){ var v = state.usage.days[dayKey(new Date(d.getFullYear(),d.getMonth(),d.getDate()-i))]; if(v){ out.msgs+=v.msgs; out.wIn+=v.wIn; out.wOut+=v.wOut; } }
+  return out;
+}
+function renderStats(){
+  var s = $("stats"); s.textContent = "";
+  var today = sumDays(1), wk = sumDays(7), all = state.usage.total;
+  var tiles = el("div","tiles");
+  [["Today",today],["7 days",wk],["All time",all]].forEach(function(x){
+    var t = el("div","tile"); t.appendChild(el("em",null,x[0])); t.appendChild(el("b",null,String(x[1].msgs))); t.appendChild(el("span",null,"edits · "+x[1].wIn.toLocaleString()+" words in")); tiles.appendChild(t);
+  });
+  s.appendChild(tiles);
+  s.appendChild(el("h3",null,"Edits per day, last 14 days"));
+  var bars = el("div","bars"), labels = el("div","bl"), vals = [], max = 1, d = new Date();
+  for(var i=13;i>=0;i--){ var dt = new Date(d.getFullYear(),d.getMonth(),d.getDate()-i); var v = (state.usage.days[dayKey(dt)]||{}).msgs||0; vals.push({v:v,dt:dt,today:i===0}); if(v>max) max=v; }
+  vals.forEach(function(x,idx){
+    var b = el("div","bar"+(x.today?" today":"")); b.style.height = Math.max(2, Math.round(x.v/max*100))+"%"; b.title = x.v+" edits on "+x.dt.toLocaleDateString(); bars.appendChild(b);
+    labels.appendChild(el("span",null, idx%3===0||x.today ? String(x.dt.getDate()) : ""));
+  });
+  s.appendChild(bars); s.appendChild(labels);
+  var est = Math.round((all.wIn+all.wOut)*1.35);
+  s.appendChild(el("p","fine","About "+est.toLocaleString()+" tokens used across "+all.msgs+" edits ("+all.wOut.toLocaleString()+" words written back to you). Counts are saved with your chats."));
+}
+function renderAll(){ renderModes(); renderChat(); renderList(); renderStats(); }
+
+/* ---------- panels ---------- */
+function openPanel(which){
+  closeAll();
+  $("scrim").classList.add("on");
+  var p = which==="hist" ? $("drawer") : $("sheet");
+  p.classList.add("on"); p.setAttribute("aria-hidden","false");
+  if(which==="hist") renderList(); else renderStats();
+}
+function closeAll(){
+  $("scrim").classList.remove("on");
+  ["drawer","sheet"].forEach(function(i){ $(i).classList.remove("on"); $(i).setAttribute("aria-hidden","true"); });
+}
+
+/* ---------- chat ---------- */
+function newChat(){
+  var c = active();
+  if(c && !c.messages.length){ closeAll(); $("input").focus(); return; }
+  state.activeId = null; closeAll(); renderAll(); $("input").focus();
+}
+function copy(text, btn){
+  function ok(){ btn.textContent="Copied"; btn.classList.add("done"); setTimeout(function(){ btn.textContent="Copy"; btn.classList.remove("done"); },1600); }
+  try{ navigator.clipboard.writeText(text).then(ok,function(){ fallbackCopy(text, ok); }); }catch(e){ fallbackCopy(text, ok); }
+}
+function fallbackCopy(text, ok){
+  var t = document.createElement("textarea"); t.value=text; t.style.position="fixed"; t.style.opacity="0"; document.body.appendChild(t); t.select();
+  try{ document.execCommand("copy"); ok(); }catch(e){}
+  document.body.removeChild(t);
+}
+function buildApiMessages(c, notes){
+  var out = [], first = true;
+  c.messages.forEach(function(m){
+    if(m.error) return;
+    if(m.role==="user"){
+      var ins = modeOf(m.mode).ins + (notes && m.mode!=="chat" && m.mode!=="caption" ? NOTES_INS : "");
+      out.push({role:"user", content:(first?BASE+"\n\n":"")+ins+"\n\nText:\n"+m.content});
+      first = false;
+    } else out.push({role:"assistant", content:m.content});
+  });
+  return out;
+}
+async function run(c){
+  var sample = await claude.use("sample");
+  if(!sample){ pushError(c,"Claude is not available in this view. Open the page from your pinned artifact and try again."); return; }
+  busy = true; $("send").disabled = true;
+  var msg = {role:"assistant", content:"", t:Date.now()};
+  c.messages.push(msg);
+  var main = $("main"); renderChat();
+  var holder = main.lastElementChild; holder.textContent = ""; var dots = el("div","dots"); dots.appendChild(el("i"));dots.appendChild(el("i"));dots.appendChild(el("i")); holder.appendChild(dots);
+  ctl = new AbortController();
+  var live = null;
+  try{
+    var res = await sample(buildApiMessages(c, state.notes), {
+      cache:false, signal:ctl.signal,
+      onText:function(o){
+        msg.content = o.text;
+        if(!live){ holder.textContent=""; live = el("div","edit"); live.appendChild(el("div","text")); holder.appendChild(live); }
+        var p = split(o.text); live.firstChild.textContent = p.edit; main.scrollTop = main.scrollHeight;
+      }
+    });
+    msg.content = (res && res.text) ? res.text : msg.content;
+    if(!msg.content.trim()) throw {message:"Claude sent back nothing. Try again."};
+    var lastUser = c.messages[c.messages.length-2];
+    track(words(lastUser.content), words(split(msg.content).edit));
+  }catch(e){
+    if(e && e.name==="AbortError"){ c.messages.pop(); }
+    else{
+      var m = (e && e.code==="rate_limited") ? "You have hit the usage limit for now. Wait a few minutes, then tap Try another version."
+            : (e && e.code==="not_granted") ? "Claude access was not allowed. Tap send again and choose Allow."
+            : ((e && e.message) || "Something went wrong. Tap Try another version.");
+      msg.content = ""; msg.error = m;
+    }
+  }
+  busy = false; ctl = null; c.updated = Date.now();
+  updateSend(); queueSave(c.id, true); renderAll();
+}
+function track(wIn, wOut){
+  var k = dayKey(), d = state.usage.days[k] || (state.usage.days[k]={msgs:0,wIn:0,wOut:0});
+  d.msgs++; d.wIn+=wIn; d.wOut+=wOut;
+  var t = state.usage.total; t.msgs++; t.wIn+=wIn; t.wOut+=wOut;
+  // keep 120 days
+  var keys = Object.keys(state.usage.days).sort(); while(keys.length>120) delete state.usage.days[keys.shift()];
+}
+function pushError(c, text){ c.messages.push({role:"assistant", content:"", error:text, t:Date.now()}); renderAll(); }
+function send(){
+  var ta = $("input"), text = ta.value.trim();
+  if(!text || busy) return;
+  var c = active();
+  if(!c){
+    c = {id:"chat_"+Date.now().toString(36)+Math.random().toString(36).slice(2,6), title:text.replace(/\s+/g," ").slice(0,44), messages:[], updated:Date.now()};
+    state.chats.unshift(c); state.activeId = c.id;
+  }
+  c.messages.push({role:"user", content:text, mode:state.mode, t:Date.now()});
+  c.updated = Date.now();
+  ta.value = ""; autosize(); updateSend(); try{ localStorage.removeItem(LS+"-draft"); }catch(e){}
+  queueSave(c.id,false);
+  run(c);
+}
+function retry(){
+  var c = active(); if(!c || busy) return;
+  while(c.messages.length && c.messages[c.messages.length-1].role==="assistant") c.messages.pop();
+  if(!c.messages.length) return;
+  run(c);
+}
+function autosize(){ var t=$("input"); t.style.height="auto"; t.style.height=Math.min(t.scrollHeight, window.innerHeight*0.34)+"px"; }
+function updateSend(){ $("send").disabled = busy || !$("input").value.trim(); }
+
+/* ---------- wire up ---------- */
+$("b-hist").addEventListener("click", function(){ openPanel("hist"); });
+$("b-use").addEventListener("click", function(){ openPanel("use"); });
+$("b-new").addEventListener("click", newChat);
+$("b-new2").addEventListener("click", newChat);
+$("x-hist").addEventListener("click", closeAll);
+$("x-use").addEventListener("click", closeAll);
+$("scrim").addEventListener("click", closeAll);
+document.addEventListener("keydown", function(e){ if(e.key==="Escape") closeAll(); });
+$("send").addEventListener("click", send);
+$("notes-on").addEventListener("change", function(e){ state.notes = e.target.checked; lsSave(); });
+$("input").addEventListener("input", function(){ autosize(); updateSend(); try{ localStorage.setItem(LS+"-draft", $("input").value); }catch(e){} });
+$("input").addEventListener("keydown", function(e){
+  var touch = matchMedia("(pointer:coarse)").matches;
+  if(e.key==="Enter" && !e.shiftKey && !touch){ e.preventDefault(); send(); }
+});
+
+lsLoad();
+$("notes-on").checked = state.notes;
+if(state.chats.length){ state.chats.sort(function(a,b){return b.updated-a.updated}); }
+try{ var dr = localStorage.getItem(LS+"-draft"); if(dr){ $("input").value = dr; autosize(); updateSend(); } }catch(e){}
+renderAll();
+initDb();
+})();
+</script>
+</body>
+</html>
