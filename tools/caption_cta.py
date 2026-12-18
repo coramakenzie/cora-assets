@@ -84,7 +84,7 @@ def wrap(text):
         if s < bs: best, bs = i, s
     return [" ".join(ws[:best]), " ".join(ws[best:])]
 
-def render_caption(lines, W, H, S, size=40.6, stroke=3.0, track=0.2, pitch=48.6):
+def render_caption(lines, W, H, S, size=40.6, stroke=2.4, track=0.2, pitch=48.6):
     """CapCut Classic captions fitted to the Steve 10 sample (word boxes match within ~1px at 720w):
     TikTok Sans Display Medium, white, outline ~3px, 0.2px tracking, kerning kept."""
     f = ImageFont.truetype(CAP_FONT, size * S)
@@ -96,10 +96,13 @@ def render_caption(lines, W, H, S, size=40.6, stroke=3.0, track=0.2, pitch=48.6)
         xs = [f.getlength(ln[:k]) + k * track * S for k in range(len(ln))]
         total = f.getlength(ln) + len(ln) * track * S
         x0 = W / 2 - total / 2
-        for ch, x in zip(ln, xs):
+        sw = max(1, round(stroke * S))
+        for ch, x in zip(ln, xs):   # pass 1: every outline, so a later letter's outline never covers an earlier white letter
             if ch != " ":
-                d.text((x0 + x, base), ch, font=f, fill=(255, 255, 255, 255), anchor="ls",
-                       stroke_width=max(1, round(stroke * S)), stroke_fill=(0, 0, 0, 255))
+                d.text((x0 + x, base), ch, font=f, fill=(0, 0, 0, 255), anchor="ls", stroke_width=sw, stroke_fill=(0, 0, 0, 255))
+        for ch, x in zip(ln, xs):   # pass 2: white fills on top
+            if ch != " ":
+                d.text((x0 + x, base), ch, font=f, fill=(255, 255, 255, 255), anchor="ls")
     return img
 
 def render_cta(text, W, H, S):
