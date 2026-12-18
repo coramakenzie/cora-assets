@@ -84,7 +84,7 @@ def wrap(text):
         if s < bs: best, bs = i, s
     return [" ".join(ws[:best]), " ".join(ws[best:])]
 
-def render_caption(lines, W, H, S, size=41.2, stroke=2.0):
+def render_caption(lines, W, H, S, size=41.2, stroke=3.8):
     """CapCut Classic: TikTok Display Medium, white, no shadow, thin dark outline, squeezed to 81% width."""
     f = ImageFont.truetype(CAP_FONT, size * S)
     asc = -f.getbbox("d", anchor="ls")[1]
@@ -109,15 +109,9 @@ def render_cta(text, W, H, S):
     x0 = round((W - pw) / 2); y0 = round(774 * S)
     d.rounded_rectangle([x0, y0, x0 + pw, y0 + ph], radius=round(7 * S), fill=(235, 58, 61, 255))
     d.text((x0 + pad, y0 + ph / 2 + 1.5 * S), text, font=f, fill=(255, 255, 255, 255), anchor="lm")
-    try:  # color emoji (bitmap font only renders at 109px)
-        ef = ImageFont.truetype(EMOJI, 109); e = Image.new("RGBA", (136, 128), (0, 0, 0, 0))
-        ImageDraw.Draw(e).text((0, 0), "\U0001F64F", font=ef, embedded_color=True)
-        e = e.crop(e.getbbox()); a = np.array(e).astype(float)  # recolor yellow hands -> light peach like iOS 🙏🏻
-        m = (a[..., 0] > 200) & (a[..., 1] > 150) & (a[..., 2] < 120) & (a[..., 3] > 0)
-        a[m] = a[m] * 0 + [247, 205, 178, 255]; e = Image.fromarray(a.astype("uint8"))
-        eh = round(40 * S); e = e.resize((round(e.width * eh / e.height), eh), Image.LANCZOS)
-        img.alpha_composite(e, (round(x0 + pad + tw + 8 * S), round(y0 + (ph - eh) / 2)))
-    except Exception as ex: print("emoji skipped:", ex)
+    e = Image.open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "pray-medium-light-apple.png")).convert("RGBA")  # Apple 🙏🏼
+    eh = round(40 * S); e = e.resize((eh, eh), Image.LANCZOS)
+    img.alpha_composite(e, (round(x0 + pad + tw + 8 * S), round(y0 + (ph - eh) / 2)))
     return img
 
 def main():
