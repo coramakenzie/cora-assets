@@ -7,7 +7,15 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 STT = os.environ.get("STT_DIR", "/tmp/stt"); HERE = os.path.dirname(os.path.abspath(__file__))
-FONT = "/usr/share/fonts/opentype/inter/Inter-SemiBold.otf"
+FONT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fonts", "Figtree-Variable.ttf")  # closest open font to TikTok's native caption font (OFL)
+def font(size, wght=700, target=None):
+    """Load Figtree at weight; if target=(text, ink_width_at_720) calibrate size so the text is that wide."""
+    f = ImageFont.truetype(FONT, size); f.set_variation_by_axes([wght])
+    if target:
+        t, w = target
+        for _ in range(12):
+            size *= w / f.getlength(t); f = ImageFont.truetype(FONT, size); f.set_variation_by_axes([wght])
+    return f
 EMOJI = "/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf"
 CENSOR = {"died": "d*ed", "dead": "d*ad", "die": "d*e", "dies": "d*es", "death": "d*ath", "killed": "k*lled", "kill": "k*ll",
           "suicide": "su*cide", "passed away": "passed away", "cancer": "cancer"}
@@ -80,7 +88,7 @@ def wrap(text):
     return [" ".join(ws[:best]), " ".join(ws[best:])]
 
 def render_caption(lines, W, H, S):
-    f = ImageFont.truetype(FONT, round(36.3 * S)); pitch = 49 * S
+    f = font(38 * S, 700, ("His mom and grandma", 401 * S))
     img = Image.new("RGBA", (W, H), (0, 0, 0, 0)); sh = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d, ds = ImageDraw.Draw(img), ImageDraw.Draw(sh)
     top = 903 * S - 6 * S * 0  # first line top (measured ink top ~903)
@@ -89,13 +97,13 @@ def render_caption(lines, W, H, S):
         tw = d.textlength(ln, font=f)
         x = (W - tw) / 2; y = y0 - 8 * S
         ds.text((x, y + 2 * S), ln, font=f, fill=(0, 0, 0, 150), stroke_width=round(3 * S), stroke_fill=(0, 0, 0, 150))
-        d.text((x, y), ln, font=f, fill=(255, 255, 255, 255), stroke_width=max(1, round(1.6 * S)), stroke_fill=(0, 0, 0, 235))
+        d.text((x, y), ln, font=f, fill=(255, 255, 255, 255), stroke_width=max(1, round(2 * S)), stroke_fill=(0, 0, 0, 235))
     from PIL import ImageFilter
     sh = sh.filter(ImageFilter.GaussianBlur(2.2 * S))
     return Image.alpha_composite(sh, img)
 
 def render_cta(text, W, H, S):
-    f = ImageFont.truetype(FONT, round(37 * S))
+    f = font(38 * S, 700, ("GoFundMe linked in bio", 426 * S))
     tw = f.getlength(text); pad = 22 * S; emw = 40 * S
     pw = round(pad + tw + 8 * S + emw + 14 * S); ph = round(58 * S)
     img = Image.new("RGBA", (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(img)
