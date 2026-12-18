@@ -7,15 +7,12 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 STT = os.environ.get("STT_DIR", "/tmp/stt"); HERE = os.path.dirname(os.path.abspath(__file__))
-FONT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fonts", "Figtree-Variable.ttf")  # closest open font to TikTok's native caption font (OFL)
-def font(size, wght=700, target=None):
-    """Load Figtree at weight; if target=(text, ink_width_at_720) calibrate size so the text is that wide."""
-    f = ImageFont.truetype(FONT, size); f.set_variation_by_axes([wght])
-    if target:
-        t, w = target
-        for _ in range(12):
-            size *= w / f.getlength(t); f = ImageFont.truetype(FONT, size); f.set_variation_by_axes([wght])
-    return f
+HERE_FONTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fonts")
+# TikTok Sans 36pt Medium == CapCut "Classic" / TikTok "Display Medium" (open source, OFL). Verified from the FinFuel chat:
+# font "display", size 77 @1080w, squeeze 0.81 (horizontal), white, NO shadow, thin dark outline when the reference has one.
+CAP_FONT = os.path.join(HERE_FONTS, "TikTokSans-Display-Medium.ttf")
+CTA_FONT = os.path.join(HERE_FONTS, "TikTokSans-Display-SemiBold.ttf")
+SQUEEZE = 1.0   # Steve 10 measured: no squeeze at this size (FinFuel used 0.81 at size 77)
 EMOJI = "/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf"
 CENSOR = {"died": "d*ed", "dead": "d*ad", "die": "d*e", "dies": "d*es", "death": "d*ath", "killed": "k*lled", "kill": "k*ll",
           "suicide": "su*cide", "passed away": "passed away", "cancer": "cancer"}
@@ -87,29 +84,31 @@ def wrap(text):
         if s < bs: best, bs = i, s
     return [" ".join(ws[:best]), " ".join(ws[best:])]
 
-def render_caption(lines, W, H, S):
-    f = font(38 * S, 700, ("His mom and grandma", 401 * S))
-    img = Image.new("RGBA", (W, H), (0, 0, 0, 0)); sh = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    d, ds = ImageDraw.Draw(img), ImageDraw.Draw(sh)
-    top = 903 * S - 6 * S * 0  # first line top (measured ink top ~903)
-    for i, ln in enumerate(lines if len(lines) == 2 else lines):
-        y0 = (903 + (49 * i)) * S if len(lines) == 2 else (927) * S
-        tw = d.textlength(ln, font=f)
-        x = (W - tw) / 2; y = y0 - 8 * S
-        ds.text((x, y + 2 * S), ln, font=f, fill=(0, 0, 0, 150), stroke_width=round(3 * S), stroke_fill=(0, 0, 0, 150))
-        d.text((x, y), ln, font=f, fill=(255, 255, 255, 255), stroke_width=max(1, round(2 * S)), stroke_fill=(0, 0, 0, 235))
-    from PIL import ImageFilter
-    sh = sh.filter(ImageFilter.GaussianBlur(2.2 * S))
-    return Image.alpha_composite(sh, img)
+def render_caption(lines, W, H, S, size=41.2, stroke=2.0):
+    """CapCut Classic: TikTok Display Medium, white, no shadow, thin dark outline, squeezed to 81% width."""
+    f = ImageFont.truetype(CAP_FONT, size * S)
+    asc = -f.getbbox("d", anchor="ls")[1]
+    img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    for i, ln in enumerate(lines):
+        top = (903 + 49 * i) * S if len(lines) == 2 else 927 * S   # measured ink tops on Steve 10 (720w)
+        base = top + asc; pad = int(8 * S)
+        tw = int(f.getlength(ln)) + 2 * pad; th = int(asc + f.getbbox("g", anchor="ls")[3] + 2 * pad)
+        t = Image.new("RGBA", (tw, th), (0, 0, 0, 0))
+        ImageDraw.Draw(t).text((pad, pad + asc), ln, font=f, fill=(255, 255, 255, 255), anchor="ls",
+                               stroke_width=max(1, round(stroke * S)), stroke_fill=(0, 0, 0, 255))
+        t = t.resize((max(1, round(tw * SQUEEZE)), th), Image.LANCZOS)
+        img.alpha_composite(t, (round((W - t.width) / 2), round(base - pad - asc)))
+    return img
 
 def render_cta(text, W, H, S):
-    f = font(38 * S, 700, ("GoFundMe linked in bio", 426 * S))
+    f = ImageFont.truetype(CTA_FONT, 36 * S)
+    f = ImageFont.truetype(CTA_FONT, 36 * S * (426 * S) / f.getlength("GoFundMe linked in bio"))
     tw = f.getlength(text); pad = 22 * S; emw = 40 * S
     pw = round(pad + tw + 8 * S + emw + 14 * S); ph = round(58 * S)
     img = Image.new("RGBA", (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(img)
     x0 = round((W - pw) / 2); y0 = round(774 * S)
     d.rounded_rectangle([x0, y0, x0 + pw, y0 + ph], radius=round(7 * S), fill=(235, 58, 61, 255))
-    d.text((x0 + pad, y0 + ph / 2 - 1 * S), text, font=f, fill=(255, 255, 255, 255), anchor="lm")
+    d.text((x0 + pad, y0 + ph / 2 + 1.5 * S), text, font=f, fill=(255, 255, 255, 255), anchor="lm")
     try:  # color emoji (bitmap font only renders at 109px)
         ef = ImageFont.truetype(EMOJI, 109); e = Image.new("RGBA", (136, 128), (0, 0, 0, 0))
         ImageDraw.Draw(e).text((0, 0), "\U0001F64F", font=ef, embedded_color=True)
