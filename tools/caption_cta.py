@@ -93,8 +93,9 @@ def render_caption(lines, W, H, S, size=40.6, stroke=3.4, track=0.2, pitch=48.6)
     for i, ln in enumerate(lines):
         top = (903 + pitch * i) * S if len(lines) == 2 else 927 * S   # measured ink tops in the sample (720w)
         base = top + asc
-        xs = [f.getlength(ln[:k]) + k * track * S for k in range(len(ln))]
-        total = f.getlength(ln) + len(ln) * track * S
+        adv = [f.getlength(c) for c in ln]   # plain per-letter advances, NO kerning (matches the viral original; measured gaps d*ed)
+        xs = [sum(adv[:k]) + k * track * S for k in range(len(ln))]
+        total = sum(adv) + len(ln) * track * S
         x0 = W / 2 - total / 2
         sw = max(1, round(stroke * S))
         for ch, x in zip(ln, xs):   # pass 1: every outline, so a later letter's outline never covers an earlier white letter
