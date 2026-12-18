@@ -1,0 +1,25 @@
+{
+ "name": "IMG_6476",
+ "duration": 40.63,
+ "talk_end": 35.99,
+ "drop_at": 36.89,
+ "beat": 0.34,
+ "montage_cuts": [
+  36.89,
+  37.23,
+  37.57,
+  37.91,
+  38.25,
+  38.59,
+  38.93,
+  39.27,
+  39.61,
+  39.95,
+  40.29
+ ],
+ "slowed": [
+  "ridiculously lazy?",
+  "hundred times a day"
+ ],
+ "phrases": 17
+}
