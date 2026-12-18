@@ -84,7 +84,7 @@ def wrap(text):
         if s < bs: best, bs = i, s
     return [" ".join(ws[:best]), " ".join(ws[best:])]
 
-def render_caption(lines, W, H, S, size=40.6, stroke=2.4, track=0.2, pitch=48.6):
+def render_caption(lines, W, H, S, size=40.6, stroke=4.4, track=0.2, pitch=48.6):
     """CapCut Classic captions fitted to the Steve 10 sample (word boxes match within ~1px at 720w):
     TikTok Sans Display Medium, white, outline ~3px, 0.2px tracking, kerning kept."""
     f = ImageFont.truetype(CAP_FONT, size * S)
@@ -105,6 +105,14 @@ def render_caption(lines, W, H, S, size=40.6, stroke=2.4, track=0.2, pitch=48.6)
                 d.text((x0 + x, base), ch, font=f, fill=(255, 255, 255, 255), anchor="ls")
     return img
 
+def last_cut(path, dur):
+    """pts_time of the first frame of the LAST clip (last hard cut); the CTA must appear on exactly that frame."""
+    o = subprocess.run(["ffmpeg", "-hide_banner", "-i", path, "-vf", "scale=320:-2,select='gt(scene,0.3)',showinfo", "-an", "-f", "null", "-"],
+                       capture_output=True, text=True).stderr
+    ts = [float(m) for m in re.findall(r"pts_time:([0-9.]+)", o)]
+    ts = [t for t in ts if 0.5 < t < dur - 0.3]
+    return ts[-1] if ts else None
+
 def render_cta(text, W, H, S):
     f = ImageFont.truetype(CTA_FONT, 36 * S)
     f = ImageFont.truetype(CTA_FONT, 36 * S * (426 * S) / f.getlength("GoFundMe linked in bio"))
@@ -122,7 +130,7 @@ def render_cta(text, W, H, S):
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("inp"); ap.add_argument("out")
     ap.add_argument("--cta", default="GoFundMe linked in bio"); ap.add_argument("--words")
-    ap.add_argument("--cta-dur", type=float, default=1.6); a = ap.parse_args()
+    ap.add_argument("--cta-dur", type=float, default=1.6); ap.add_argument("--cta-start", type=float); a = ap.parse_args()
     W, H, dur = probe(a.inp); S = W / 720
     tmp = tempfile.mkdtemp(dir=os.environ.get("TMPDIR", "/tmp"))
     words = json.load(open(a.words))["words"] if a.words else transcribe(a.inp, tmp + "/w.json")
@@ -140,7 +148,9 @@ def main():
         p = f"{tmp}/c{i}.png"; render_caption(ls, W, H, S).save(p); ins += ["-i", p]
         fl.append(f"[{last}][{n}:v]overlay=enable='between(t,{st:.3f},{en:.3f})':format=auto[v{n}]"); last = f"v{n}"; n += 1
     p = f"{tmp}/cta.png"; render_cta(a.cta, W, H, S).save(p); ins += ["-i", p]
-    cs = max(0, dur - a.cta_dur)
+    lc = a.cta_start if a.cta_start is not None else last_cut(a.inp, dur)
+    cs = max(0, dur - a.cta_dur) if lc is None else lc - 0.0005   # CTA starts on the very frame the last clip starts
+    print(f"last clip starts {lc}; CTA from {cs:.4f}")
     fl.append(f"[{last}][{n}:v]overlay=enable='gte(t,{cs:.3f})':format=auto[vout]")
     run(["ffmpeg", "-v", "error", "-y", *ins, "-filter_complex", ";".join(fl), "-map", "[vout]", "-map", "0:a?",
          "-c:v", "libx264", "-crf", "15", "-preset", "medium", "-pix_fmt", "yuv420p", "-c:a", "copy", "-movflags", "+faststart", a.out])
