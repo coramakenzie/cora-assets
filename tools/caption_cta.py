@@ -1,0 +1,142 @@
+#!/usr/bin/env python3
+"""Add Steve-10-style captions + red 'GoFundMe linked in bio' CTA to a vertical video.
+usage: caption_cta.py in.mov out.mp4 [--cta "GoFundMe linked in bio"] [--words words.json]
+Nothing else about the video is altered (resolution/fps kept; audio copied)."""
+import sys, os, re, json, glob, subprocess, tempfile, argparse
+import numpy as np
+from PIL import Image, ImageDraw, ImageFont
+
+STT = os.environ.get("STT_DIR", "/tmp/stt"); HERE = os.path.dirname(os.path.abspath(__file__))
+FONT = "/usr/share/fonts/opentype/inter/Inter-SemiBold.otf"
+EMOJI = "/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf"
+CENSOR = {"died": "d*ed", "dead": "d*ad", "die": "d*e", "dies": "d*es", "death": "d*ath", "killed": "k*lled", "kill": "k*ll",
+          "suicide": "su*cide", "passed away": "passed away", "cancer": "cancer"}
+CENSOR.pop("passed away"); CENSOR.pop("cancer")
+MAXLINE, MAXCHUNK = 25, 50
+CONJ = {"and", "but", "or", "so", "to", "that", "because", "then", "if"}
+
+def run(c, **k): return subprocess.run(c, check=True, **k)
+
+def probe(path):
+    o = json.loads(subprocess.check_output(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+        "stream=width,height,r_frame_rate:stream_side_data=rotation", "-of", "json", path]))["streams"][0]
+    w, h = o["width"], o["height"]
+    rot = 0
+    for sd in o.get("side_data_list", []):
+        rot = int(sd.get("rotation", 0))
+    if abs(rot) in (90, 270): w, h = h, w
+    dur = float(subprocess.check_output(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path]))
+    return w, h, dur
+
+def transcribe(path, out):
+    wav = out + ".wav"
+    run(["ffmpeg", "-v", "error", "-y", "-i", path, "-ac", "1", "-ar", "16000", wav])
+    run([sys.executable, "-I", HERE + "/asr.py", wav, out], stdout=subprocess.DEVNULL)
+    return json.load(open(out))["words"]
+
+def cens(w):
+    m = re.match(r"^(\W*)(.*?)(\W*)$", w)
+    core = m.group(2); rep = CENSOR.get(core.lower())
+    if rep:
+        if core[0].isupper(): rep = rep[0].upper() + rep[1:]
+        return m.group(1) + rep + m.group(3)
+    return w
+
+def chunk(words):
+    # sentence-ish groups, then split long ones near a conjunction / middle
+    sents, cur = [], []
+    for w in words:
+        cur.append(w)
+        if re.search(r"[.!?]$", w["w"]): sents.append(cur); cur = []
+    if cur: sents.append(cur)
+    out = []
+    def length(ws): return len(" ".join(x["w"] for x in ws))
+    def split(ws):
+        if length(ws) <= MAXCHUNK and not (length(ws) > 30 and any(re.search(r"[,;]$", x["w"]) for x in ws[3:-3])): return [ws]
+        best, bs = None, 1e9
+        for i in range(2, len(ws) - 1):
+            a, b = ws[:i], ws[i:]
+            pen = abs(length(a) - length(b))
+            if re.search(r"[,;:]$", ws[i-1]["w"]): pen -= 12
+            if ws[i]["w"].lower().strip(",.") in CONJ: pen -= 16
+            if ws[i-1]["w"].lower() in {"a", "the", "to", "of", "his", "her", "and"}: pen += 15
+            if pen < bs: best, bs = i, pen
+        return split(ws[:best]) + split(ws[best:])
+    for s in sents: out += split(s)
+    merged = []  # merge a short clause with the next one if they fit together (e.g. 'that would be awesome' + 'and please pray for Steve')
+    for c in out:
+        if merged and length(merged[-1]) < 24 and length(merged[-1]) + 1 + length(c) <= MAXCHUNK:
+            if c[0]["w"].lower() in CONJ | {"and"}: c[0] = dict(c[0], w=c[0]["w"].lower())
+            merged[-1] = merged[-1] + c
+        else: merged.append(c)
+    return merged
+
+def wrap(text):
+    if len(text) <= MAXLINE: return [text]
+    ws = text.split(); best, bs = 1, 1e9
+    for i in range(1, len(ws)):
+        a, b = " ".join(ws[:i]), " ".join(ws[i:]); s = abs(len(a) - len(b)) + max(0, max(len(a), len(b)) - 30) * 3
+        if s < bs: best, bs = i, s
+    return [" ".join(ws[:best]), " ".join(ws[best:])]
+
+def render_caption(lines, W, H, S):
+    f = ImageFont.truetype(FONT, round(36.3 * S)); pitch = 49 * S
+    img = Image.new("RGBA", (W, H), (0, 0, 0, 0)); sh = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    d, ds = ImageDraw.Draw(img), ImageDraw.Draw(sh)
+    top = 903 * S - 6 * S * 0  # first line top (measured ink top ~903)
+    for i, ln in enumerate(lines if len(lines) == 2 else lines):
+        y0 = (903 + (49 * i)) * S if len(lines) == 2 else (927) * S
+        tw = d.textlength(ln, font=f)
+        x = (W - tw) / 2; y = y0 - 8 * S
+        ds.text((x, y + 2 * S), ln, font=f, fill=(0, 0, 0, 150), stroke_width=round(3 * S), stroke_fill=(0, 0, 0, 150))
+        d.text((x, y), ln, font=f, fill=(255, 255, 255, 255), stroke_width=max(1, round(1.6 * S)), stroke_fill=(0, 0, 0, 235))
+    from PIL import ImageFilter
+    sh = sh.filter(ImageFilter.GaussianBlur(2.2 * S))
+    return Image.alpha_composite(sh, img)
+
+def render_cta(text, W, H, S):
+    f = ImageFont.truetype(FONT, round(37 * S))
+    tw = f.getlength(text); pad = 22 * S; emw = 40 * S
+    pw = round(pad + tw + 8 * S + emw + 14 * S); ph = round(58 * S)
+    img = Image.new("RGBA", (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(img)
+    x0 = round((W - pw) / 2); y0 = round(774 * S)
+    d.rounded_rectangle([x0, y0, x0 + pw, y0 + ph], radius=round(7 * S), fill=(235, 58, 61, 255))
+    d.text((x0 + pad, y0 + ph / 2 - 1 * S), text, font=f, fill=(255, 255, 255, 255), anchor="lm")
+    try:  # color emoji (bitmap font only renders at 109px)
+        ef = ImageFont.truetype(EMOJI, 109); e = Image.new("RGBA", (136, 128), (0, 0, 0, 0))
+        ImageDraw.Draw(e).text((0, 0), "\U0001F64F", font=ef, embedded_color=True)
+        e = e.crop(e.getbbox()); a = np.array(e).astype(float)  # recolor yellow hands -> light peach like iOS 🙏🏻
+        m = (a[..., 0] > 200) & (a[..., 1] > 150) & (a[..., 2] < 120) & (a[..., 3] > 0)
+        a[m] = a[m] * 0 + [247, 205, 178, 255]; e = Image.fromarray(a.astype("uint8"))
+        eh = round(40 * S); e = e.resize((round(e.width * eh / e.height), eh), Image.LANCZOS)
+        img.alpha_composite(e, (round(x0 + pad + tw + 8 * S), round(y0 + (ph - eh) / 2)))
+    except Exception as ex: print("emoji skipped:", ex)
+    return img
+
+def main():
+    ap = argparse.ArgumentParser(); ap.add_argument("inp"); ap.add_argument("out")
+    ap.add_argument("--cta", default="GoFundMe linked in bio"); ap.add_argument("--words")
+    ap.add_argument("--cta-dur", type=float, default=1.6); a = ap.parse_args()
+    W, H, dur = probe(a.inp); S = W / 720
+    tmp = tempfile.mkdtemp(dir=os.environ.get("TMPDIR", "/tmp"))
+    words = json.load(open(a.words))["words"] if a.words else transcribe(a.inp, tmp + "/w.json")
+    chunks = chunk(words); caps = []
+    for i, c in enumerate(chunks):
+        st = c[0]["start"]; en = chunks[i + 1][0]["start"] if i + 1 < len(chunks) else dur
+        if en - c[-1]["end"] > 0.5 or en - st > 4: en = min(en, c[-1]["end"] + 0.35)
+        if i + 1 == len(chunks): en = dur
+        txt = " ".join(cens(x["w"]) for x in c); txt = re.sub(r"[,.]+(?=\s)|[,.]+$", "", txt)  # reference drops trailing punctuation
+        caps.append((max(0, st), en, wrap(txt)))
+    for c in caps: print(f"{c[0]:6.2f}-{c[1]:6.2f}  {' / '.join(c[2])}")
+    ins, fl, last = ["-i", a.inp], [], "0:v"
+    n = 1
+    for i, (st, en, ls) in enumerate(caps):
+        p = f"{tmp}/c{i}.png"; render_caption(ls, W, H, S).save(p); ins += ["-i", p]
+        fl.append(f"[{last}][{n}:v]overlay=enable='between(t,{st:.3f},{en:.3f})':format=auto[v{n}]"); last = f"v{n}"; n += 1
+    p = f"{tmp}/cta.png"; render_cta(a.cta, W, H, S).save(p); ins += ["-i", p]
+    cs = max(0, dur - a.cta_dur)
+    fl.append(f"[{last}][{n}:v]overlay=enable='gte(t,{cs:.3f})':format=auto[vout]")
+    run(["ffmpeg", "-v", "error", "-y", *ins, "-filter_complex", ";".join(fl), "-map", "[vout]", "-map", "0:a?",
+         "-c:v", "libx264", "-crf", "15", "-preset", "medium", "-pix_fmt", "yuv420p", "-c:a", "copy", "-movflags", "+faststart", a.out])
+    print("wrote", a.out)
+main()
