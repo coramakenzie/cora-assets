@@ -84,14 +84,14 @@ def wrap(text):
         if s < bs: best, bs = i, s
     return [" ".join(ws[:best]), " ".join(ws[best:])]
 
-def render_caption(lines, W, H, S, size=40.6, stroke=3.4, track=0.2, pitch=48.6):
+def render_caption(lines, W, H, S, size=40.6, stroke=3.4, track=0.2, pitch=48.6, dy=0.0):
     """CapCut Classic captions fitted to the Steve 10 sample (word boxes match within ~1px at 720w):
     TikTok Sans Display Medium, white, outline ~3px, 0.2px tracking, kerning kept."""
     f = ImageFont.truetype(CAP_FONT, size * S)
     asc = -f.getbbox("d", anchor="ls")[1]
     img = Image.new("RGBA", (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(img)
     for i, ln in enumerate(lines):
-        top = (903 + pitch * i) * S if len(lines) == 2 else 927 * S   # measured ink tops in the sample (720w)
+        top = (903 + dy + pitch * i) * S if len(lines) == 2 else (927 + dy) * S   # measured ink tops in the sample (720w)
         base = top + asc
         adv = [f.getlength(c) for c in ln]   # plain per-letter advances, NO kerning (matches the viral original; measured gaps d*ed)
         xs = [sum(adv[:k]) + k * track * S for k in range(len(ln))]
@@ -131,7 +131,7 @@ def render_cta(text, W, H, S):
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("inp"); ap.add_argument("out")
     ap.add_argument("--cta", default="GoFundMe linked in bio"); ap.add_argument("--words")
-    ap.add_argument("--cta-dur", type=float, default=1.6); ap.add_argument("--cta-start", type=float); a = ap.parse_args()
+    ap.add_argument("--cta-dur", type=float, default=1.6); ap.add_argument("--cta-start", type=float); ap.add_argument("--cap-dy", type=float, default=0.0, help="shift captions vertically, px at 720w (negative = up)"); a = ap.parse_args()
     W, H, dur = probe(a.inp); S = W / 720
     tmp = tempfile.mkdtemp(dir=os.environ.get("TMPDIR", "/tmp"))
     words = json.load(open(a.words))["words"] if a.words else transcribe(a.inp, tmp + "/w.json")
@@ -146,7 +146,7 @@ def main():
     ins, fl, last = ["-i", a.inp], [], "0:v"
     n = 1
     for i, (st, en, ls) in enumerate(caps):
-        p = f"{tmp}/c{i}.png"; render_caption(ls, W, H, S).save(p); ins += ["-i", p]
+        p = f"{tmp}/c{i}.png"; render_caption(ls, W, H, S, dy=a.cap_dy).save(p); ins += ["-i", p]
         fl.append(f"[{last}][{n}:v]overlay=enable='between(t,{st:.3f},{en:.3f})':format=auto[v{n}]"); last = f"v{n}"; n += 1
     p = f"{tmp}/cta.png"; render_cta(a.cta, W, H, S).save(p); ins += ["-i", p]
     lc = a.cta_start if a.cta_start is not None else last_cut(a.inp, dur)
