@@ -134,7 +134,7 @@ def render_cta(text, W, H, S):
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("inp"); ap.add_argument("out")
     ap.add_argument("--cta", default="GoFundMe linked in bio"); ap.add_argument("--words")
-    ap.add_argument("--cta-dur", type=float, default=1.6); ap.add_argument("--cta-start", type=float); ap.add_argument("--join", type=int, nargs="*", default=[], help="0-based caption indices to merge with the next caption"); ap.add_argument("--cap-dy", type=float, default=0.0, help="shift captions vertically, px at 720w (negative = up)"); a = ap.parse_args()
+    ap.add_argument("--cta-dur", type=float, default=1.6); ap.add_argument("--cta-start", type=float); ap.add_argument("--skip", type=int, default=0, help="do not caption the first N captions (raw intro with no text)"); ap.add_argument("--join", type=int, nargs="*", default=[], help="0-based caption indices to merge with the next caption"); ap.add_argument("--cap-dy", type=float, default=0.0, help="shift captions vertically, px at 720w (negative = up)"); a = ap.parse_args()
     W, H, dur = probe(a.inp); S = W / 720
     tmp = tempfile.mkdtemp(dir=os.environ.get("TMPDIR", "/tmp"))
     words = json.load(open(a.words))["words"] if a.words else transcribe(a.inp, tmp + "/w.json")
@@ -146,7 +146,8 @@ def main():
         if en - c[-1]["end"] > 0.5 or en - st > 4: en = min(en, c[-1]["end"] + 0.35)
         if i + 1 == len(chunks): en = dur
         txt = " ".join(cens(x["w"]) for x in c); txt = re.sub(r"[,.]+(?=\s)|[,.]+$", "", txt)  # reference drops trailing punctuation
-        caps.append((0.0 if i == 0 else max(0, st), en, wrap(txt)))   # first caption is on from the very first frame
+        caps.append((0.0 if i == 0 and a.skip == 0 else max(0, st), en, wrap(txt)))   # first caption is on from the very first frame
+    caps = caps[a.skip:]
     for c in caps: print(f"{c[0]:6.2f}-{c[1]:6.2f}  {' / '.join(c[2])}")
     ins, fl, last = ["-i", a.inp], [], "0:v"
     n = 1
