@@ -70,7 +70,10 @@ def chunk(words):
     for s in sents: out += split(s)
     merged = []  # merge a short clause with the next one if they fit together (e.g. 'that would be awesome' + 'and please pray for Steve')
     for c in out:
-        if merged and length(merged[-1]) < 24 and length(merged[-1]) + 1 + length(c) <= MAXCHUNK:
+        pe = merged[-1][-1]["w"] if merged else ""
+        # never glue two sentences together unless the first is a tiny '.' fragment like 'No.'; never merge after '?' or '!'
+        cross_ok = (not re.search(r"[.?!]$", pe)) or (re.search(r"\.$", pe) and len(merged[-1]) <= 2)
+        if merged and cross_ok and length(merged[-1]) < 24 and length(merged[-1]) + 1 + length(c) <= MAXCHUNK:
             if c[0]["w"].lower() in CONJ | {"and"}: c[0] = dict(c[0], w=c[0]["w"].lower())
             merged[-1] = merged[-1] + c
         else: merged.append(c)
