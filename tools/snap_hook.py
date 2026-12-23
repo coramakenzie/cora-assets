@@ -6,7 +6,7 @@ from PIL import Image, ImageDraw, ImageFont
 HERE = os.path.dirname(os.path.abspath(__file__))
 FONT = os.path.join(HERE, "fonts", "Arimo-Medium.ttf")   # Helvetica/Arial-like, matches the sample reel text
 
-def bar_png(text, emoji_png, W, H, y_center=400, size=30.0, pad_x=20, pad_y=0, alpha=153, S=1):
+def bar_png(text, emoji_png, W, H, y_center=400, size=27.0, pad_x=20, pad_y=0, alpha=153, S=1):
     k = W / 720
     f = ImageFont.truetype(FONT, round(size * k))
     em = round(size * k * 1.05)
@@ -19,7 +19,7 @@ def bar_png(text, emoji_png, W, H, y_center=400, size=30.0, pad_x=20, pad_y=0, a
         else: lines.append(cur); cur = w
     lines.append(cur)
     lh = round(size * k * 1.22)
-    bh = round(size * k * 2.2) + (len(lines) - 1) * lh   # sample bar is ~2.2x the font size tall for one line
+    bh = round(66 * k) + (len(lines) - 1) * lh   # sample bar is ~66px tall at 720w for one line
     pad_y = (bh - lh * len(lines)) / 2 / k
     top = round(y_center * k - bh / 2)
     img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
@@ -36,7 +36,7 @@ def bar_png(text, emoji_png, W, H, y_center=400, size=30.0, pad_x=20, pad_y=0, a
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("inp"); ap.add_argument("out"); ap.add_argument("--text", required=True)
     ap.add_argument("--emoji", default=os.path.join(HERE, "assets", "skull-apple.png")); ap.add_argument("--y", type=float, default=400)
-    ap.add_argument("--size", type=float, default=30.0); ap.add_argument("--png-only"); a = ap.parse_args()
+    ap.add_argument("--size", type=float, default=27.0); ap.add_argument("--png-only"); a = ap.parse_args()
     pr = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height:stream_side_data=rotation", "-of", "csv=p=0", a.inp], capture_output=True, text=True).stdout.split()
     W, H = (2160, 3840)
     img = bar_png(a.text.replace(" 💀", "").replace("💀", "").strip(), a.emoji, W, H, a.y, size=a.size)
