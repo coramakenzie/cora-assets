@@ -35,10 +35,10 @@ def bar_png(text, emoji_png, W, H, y_center=400, size=33.0, pad_x=22, pad_y=9, a
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("inp"); ap.add_argument("out"); ap.add_argument("--text", required=True)
     ap.add_argument("--emoji", default=os.path.join(HERE, "assets", "skull-apple.png")); ap.add_argument("--y", type=float, default=400)
-    ap.add_argument("--png-only"); a = ap.parse_args()
+    ap.add_argument("--size", type=float, default=33.0); ap.add_argument("--png-only"); a = ap.parse_args()
     pr = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height:stream_side_data=rotation", "-of", "csv=p=0", a.inp], capture_output=True, text=True).stdout.split()
     W, H = (2160, 3840)
-    img = bar_png(a.text.replace(" 💀", "").replace("💀", "").strip(), a.emoji, W, H, a.y)
+    img = bar_png(a.text.replace(" 💀", "").replace("💀", "").strip(), a.emoji, W, H, a.y, size=a.size)
     p = tempfile.mktemp(suffix=".png"); img.save(p)
     if a.png_only: img.save(a.png_only); return
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", a.inp, "-i", p, "-filter_complex", "[0:v][1:v]overlay=format=auto,format=yuv420p[v]",
