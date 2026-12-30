@@ -87,14 +87,24 @@ def wrap(text):
         if s < bs: best, bs = i, s
     return [" ".join(ws[:best]), " ".join(ws[best:])]
 
-def render_caption(lines, W, H, S, size=40.6, stroke=3.4, track=0.2, pitch=48.6, dy=0.0):
+def wrap_n(text, n=3):
+    """balanced split into n lines (for the optional top text)"""
+    import itertools
+    ws = text.split(); best, bs = None, 1e9
+    for cuts in itertools.combinations(range(1, len(ws)), n - 1):
+        parts = [" ".join(ws[a:b]) for a, b in zip((0,) + cuts, cuts + (len(ws),))]
+        sc = max(map(len, parts))
+        if sc < bs: best, bs = parts, sc
+    return best
+
+def render_caption(lines, W, H, S, size=40.6, stroke=3.4, track=0.2, pitch=48.6, dy=0.0, top0=None):
     """CapCut Classic captions fitted to the Steve 10 sample (word boxes match within ~1px at 720w):
     TikTok Sans Display Medium, white, outline ~3px, 0.2px tracking, kerning kept."""
     f = ImageFont.truetype(CAP_FONT, size * S)
     asc = -f.getbbox("d", anchor="ls")[1]
     img = Image.new("RGBA", (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(img)
     for i, ln in enumerate(lines):
-        top = (903 + dy + pitch * i) * S if len(lines) == 2 else (927 + dy) * S   # measured ink tops in the sample (720w)
+        top = (top0 + pitch * i) * S if top0 is not None else (903 + dy + pitch * i) * S if len(lines) == 2 else (927 + dy) * S   # measured ink tops in the sample (720w)
         base = top + asc
         adv = [f.getlength(c) for c in ln]   # plain per-letter advances, NO kerning (matches the viral original; measured gaps d*ed)
         xs = [sum(adv[:k]) + k * track * S for k in range(len(ln))]
@@ -133,7 +143,7 @@ def render_cta(text, W, H, S, y0n=774):
 
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("inp"); ap.add_argument("out")
-    ap.add_argument("--cta", default="GoFundMe linked in bio"); ap.add_argument("--words")
+    ap.add_argument("--cta", default="GoFundMe linked in bio"); ap.add_argument("--no-cta", action="store_true"); ap.add_argument("--top-text"); ap.add_argument("--top-text-end", type=float, default=4.0); ap.add_argument("--top-text-y", type=float, default=215.0, help="ink top of the first line (720w px)"); ap.add_argument("--top-text-lines", type=int, default=3); ap.add_argument("--words")
     ap.add_argument("--cta-dur", type=float, default=1.6); ap.add_argument("--cta-start", type=float); ap.add_argument("--cta-y", type=float, default=774.0, help="top of the CTA pill, px at 720w"); ap.add_argument("--dy-at", nargs="*", default=[], help="per-caption vertical shift as INDEX:DY (px at 720w), e.g. 0:199 moves only the first caption down"); ap.add_argument("--dy-until", nargs="*", default=[], help="INDEX:DY:T  caption INDEX is shifted by DY (px at 720w) only until time T (the cut), then returns to its normal height"); ap.add_argument("--skip", type=int, default=0, help="do not caption the first N captions (raw intro with no text)"); ap.add_argument("--join", type=int, nargs="*", default=[], help="0-based caption indices to merge with the next caption"); ap.add_argument("--cap-dy", type=float, default=0.0, help="shift captions vertically, px at 720w (negative = up)"); a = ap.parse_args()
     W, H, dur = probe(a.inp); S = W / 720
     tmp = tempfile.mkdtemp(dir=os.environ.get("TMPDIR", "/tmp"))
@@ -161,11 +171,18 @@ def main():
     for k, (st, en, ls, i, dyx) in enumerate(caps):
         p = f"{tmp}/c{k}.png"; render_caption(ls, W, H, S, dy=a.cap_dy + (dyx if dyx is not None else dyat.get(i, 0.0))).save(p); ins += ["-i", p]
         fl.append(f"[{last}][{n}:v]overlay=enable='between(t,{st:.3f},{en:.3f})':format=auto[v{n}]"); last = f"v{n}"; n += 1
-    p = f"{tmp}/cta.png"; render_cta(a.cta, W, H, S, a.cta_y).save(p); ins += ["-i", p]
-    lc = a.cta_start if a.cta_start is not None else last_cut(a.inp, dur)
-    cs = max(0, dur - a.cta_dur) if lc is None else lc - 0.0005   # CTA starts on the very frame the last clip starts
-    print(f"last clip starts {lc}; CTA from {cs:.4f}")
-    fl.append(f"[{last}][{n}:v]overlay=enable='gte(t,{cs:.3f})':format=auto[vout]")
+    if a.top_text:
+        p = f"{tmp}/top.png"; render_caption(wrap_n(a.top_text, a.top_text_lines), W, H, S, top0=a.top_text_y).save(p); ins += ["-i", p]
+        lbl = "vtop" if not a.no_cta else "vout"
+        fl.append(f"[{last}][{n}:v]overlay=enable='between(t,0,{a.top_text_end:.3f})':format=auto[{lbl}]"); last = lbl; n += 1
+    if a.no_cta:
+        if last != "vout": fl.append(f"[{last}]null[vout]")
+    else:
+        p = f"{tmp}/cta.png"; render_cta(a.cta, W, H, S, a.cta_y).save(p); ins += ["-i", p]
+        lc = a.cta_start if a.cta_start is not None else last_cut(a.inp, dur)
+        cs = max(0, dur - a.cta_dur) if lc is None else lc - 0.0005   # CTA starts on the very frame the last clip starts
+        print(f"last clip starts {lc}; CTA from {cs:.4f}")
+        fl.append(f"[{last}][{n}:v]overlay=enable='gte(t,{cs:.3f})':format=auto[vout]")
     run(["ffmpeg", "-v", "error", "-y", *ins, "-filter_complex", ";".join(fl), "-map", "[vout]", "-map", "0:a?",
          "-c:v", "libx264", "-crf", "15", "-preset", "medium", "-pix_fmt", "yuv420p", "-c:a", "copy", "-movflags", "+faststart", a.out])
     print("wrote", a.out)
