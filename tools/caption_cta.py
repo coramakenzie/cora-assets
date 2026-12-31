@@ -127,14 +127,14 @@ def last_cut(path, dur):
     ts = [t for t in ts if 0.5 < t < dur - 0.3]
     return ts[-1] if ts else None
 
-def render_cta(text, W, H, S, y0n=774):
+def render_cta(text, W, H, S, y0n=774, color=(235, 58, 61)):
     f = ImageFont.truetype(CTA_FONT, 36 * S)
     f = ImageFont.truetype(CTA_FONT, 36 * S * (426 * S) / f.getlength("GoFundMe linked in bio"))
     tw = f.getlength(text); pad = 22 * S; emw = 40 * S
     pw = round(pad + tw + 8 * S + emw + 14 * S); ph = round(58 * S)
     img = Image.new("RGBA", (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(img)
     x0 = round((W - pw) / 2); y0 = round(y0n * S)
-    d.rounded_rectangle([x0, y0, x0 + pw, y0 + ph], radius=round(7 * S), fill=(235, 58, 61, 255))
+    d.rounded_rectangle([x0, y0, x0 + pw, y0 + ph], radius=round(7 * S), fill=tuple(color) + (255,))
     d.text((x0 + pad, y0 + ph / 2 + 1.5 * S), text, font=f, fill=(255, 255, 255, 255), anchor="lm")
     e = Image.open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "pray-medium-light-apple.png")).convert("RGBA")  # Apple 🙏🏼
     eh = round(40 * S); e = e.resize((eh, eh), Image.LANCZOS)
@@ -143,7 +143,7 @@ def render_cta(text, W, H, S, y0n=774):
 
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("inp"); ap.add_argument("out")
-    ap.add_argument("--cta", default="GoFundMe linked in bio"); ap.add_argument("--no-cta", action="store_true"); ap.add_argument("--top-text"); ap.add_argument("--top-text-end", type=float, default=4.0); ap.add_argument("--top-text-y", type=float, default=215.0, help="ink top of the first line (720w px)"); ap.add_argument("--top-text-lines", type=int, default=3); ap.add_argument("--words")
+    ap.add_argument("--cta", default="GoFundMe linked in bio"); ap.add_argument("--no-cta", action="store_true"); ap.add_argument("--cta-color", default="235,58,61", help="pill background R,G,B"); ap.add_argument("--top-text"); ap.add_argument("--top-text-end", type=float, default=4.0); ap.add_argument("--top-text-y", type=float, default=215.0, help="ink top of the first line (720w px)"); ap.add_argument("--top-text-lines", type=int, default=3); ap.add_argument("--words")
     ap.add_argument("--cta-dur", type=float, default=1.6); ap.add_argument("--cta-start", type=float); ap.add_argument("--cta-y", type=float, default=774.0, help="top of the CTA pill, px at 720w"); ap.add_argument("--dy-at", nargs="*", default=[], help="per-caption vertical shift as INDEX:DY (px at 720w), e.g. 0:199 moves only the first caption down"); ap.add_argument("--dy-until", nargs="*", default=[], help="INDEX:DY:T  caption INDEX is shifted by DY (px at 720w) only until time T (the cut), then returns to its normal height"); ap.add_argument("--skip", type=int, default=0, help="do not caption the first N captions (raw intro with no text)"); ap.add_argument("--join", type=int, nargs="*", default=[], help="0-based caption indices to merge with the next caption"); ap.add_argument("--cap-dy", type=float, default=0.0, help="shift captions vertically, px at 720w (negative = up)"); a = ap.parse_args()
     W, H, dur = probe(a.inp); S = W / 720
     tmp = tempfile.mkdtemp(dir=os.environ.get("TMPDIR", "/tmp"))
@@ -178,7 +178,7 @@ def main():
     if a.no_cta:
         if last != "vout": fl.append(f"[{last}]null[vout]")
     else:
-        p = f"{tmp}/cta.png"; render_cta(a.cta, W, H, S, a.cta_y).save(p); ins += ["-i", p]
+        p = f"{tmp}/cta.png"; render_cta(a.cta, W, H, S, a.cta_y, tuple(int(x) for x in a.cta_color.split(','))).save(p); ins += ["-i", p]
         lc = a.cta_start if a.cta_start is not None else last_cut(a.inp, dur)
         cs = max(0, dur - a.cta_dur) if lc is None else lc - 0.0005   # CTA starts on the very frame the last clip starts
         print(f"last clip starts {lc}; CTA from {cs:.4f}")
